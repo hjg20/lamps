@@ -55,10 +55,11 @@ a{color:var(--glow)}
   <section id="setup" hidden>
     <div class="card">
       <p>Paste your GitHub key once. It stays in this browser on this phone and is only sent to GitHub.</p>
+      <p class="small">On iPhone, the Home Screen icon keeps its own copy, so paste the key after opening the app from the icon.</p>
       <p class="small">It needs access to the govee-wake-fade repo only, with Actions: Read and write and Contents: Read-only.</p>
       <input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key">
       <div class="row" style="margin-top:12px"><button class="go" id="savetok">Save key</button></div>
-      <p class="small" id="tokmsg"></p>
+      <p class="note" id="tokmsg" aria-live="polite"></p>
     </div>
   </section>
 
@@ -105,7 +106,7 @@ const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function gh(path, opts = {}) {
-  const r = await fetch(API + path, { ...opts, headers: { Authorization: "Bearer " + token, Accept: opts.accept || "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+  const r = await fetch(API + path, { ...opts, headers: { Authorization: "Bearer " + token, Accept: opts.accept || "application/vnd.github+json", ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
   if (r.status === 401) throw new Error("GitHub didn't accept the key. Remove it and paste it again.");
   if (r.status === 403 || r.status === 404) throw new Error("The key can't reach the repo. Check it has Contents: Read-only and Actions: Read and write for govee-wake-fade.");
   if (!r.ok) throw new Error("GitHub said " + r.status);
@@ -167,8 +168,16 @@ $("refresh").onclick = () => load().catch(e => $("msg").textContent = e.message)
 $("forget").onclick = e => { e.preventDefault(); try { localStorage.removeItem("govee_token"); } catch (x) {} token = ""; show(); };
 $("savetok").onclick = async () => {
   token = $("tok").value.trim(); $("tokmsg").textContent = "Checking…";
-  try { await load(); try { localStorage.setItem("govee_token", token); } catch (x) {} $("tok").value = ""; show(); }
-  catch (e) { $("tokmsg").textContent = e.message; token = ""; }
+  if (!token) { $("tokmsg").textContent = "Paste the key first."; return; }
+  try { await load(); }
+  catch (e) {
+    $("tokmsg").textContent = (e instanceof TypeError ? "Couldn't reach GitHub (" + e.message + "). Check your connection and try again." : e.message);
+    token = ""; return;
+  }
+  let kept = false;
+  try { localStorage.setItem("govee_token", token); kept = localStorage.getItem("govee_token") === token; } catch (x) {}
+  $("tok").value = ""; show();
+  if (!kept) $("msg").textContent = "This browser won't keep the key, so you'll be asked again next time. Private browsing can cause this.";
 };
 
 function show() {
